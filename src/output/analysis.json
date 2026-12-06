@@ -1,0 +1,41 @@
+{
+  "same_pairs": 152,
+  "missed_pairs": 40,
+  "miss_rate_group_photo": 0.679,
+  "miss_rate_not_group_photo": 0.169,
+  "miss_rate_same_predicted_gender": 0.216,
+  "miss_rate_not_same_predicted_gender": 0.417,
+  "miss_rate_small_face": 0.4,
+  "miss_rate_large_face": 0.146,
+  "aging": [
+    {
+      "gap_bin": "0-4",
+      "mean": 0.6060000061988831,
+      "count": 37
+    },
+    {
+      "gap_bin": "5-9",
+      "mean": 0.5839999914169312,
+      "count": 33
+    },
+    {
+      "gap_bin": "10-19",
+      "mean": 0.5389999747276306,
+      "count": 37
+    },
+    {
+      "gap_bin": "20+",
+      "mean": 0.414000004529953,
+      "count": 45
+    }
+  ],
+  "top1_no_filter": 0.7679,
+  "top1_gender_filter": 0.6429,
+  "album_surname_hit_strong": 1.0,
+  "album_count_strong": 1,
+  "album_surname_hit_possible": 0.667,
+  "album_count_possible": 6,
+  "album_surname_hit_weak": 0.032,
+  "album_count_weak": 863,
+  "album_surname_chance": 0.012
+}

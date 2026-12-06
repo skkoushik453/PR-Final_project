@@ -1,0 +1,16 @@
+# museum photos (not ours to publish)
+data/
+
+# generated face data
+src/output/crops/
+src/output/*.npy
+src/output/*.pkl
+src/output/*_log.txt
+src/output/reviews.csv
+
+# python
+__pycache__/
+*.pyc
+
+# office temp files
+~$*

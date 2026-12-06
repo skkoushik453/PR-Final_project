@@ -1,0 +1,10 @@
+face_id,set,path,rank,candidate,score,level,match_face_id,match_path,reason
+1306,unidentified,unidentified\Albion Moody Portraits 2\1978.M.d.24 (49) H.M. Wilshire (551x800).jpg,1,H.M. Wilshire (surname only),1.0,strong,28,identified\1978.M.d.24 (49) H.M. Wilshire (551x800).jpg,same photo already identified
+1308,unidentified,unidentified\Albion Moody Portraits 2\1978.M.d.25 (49) H.M. Wilshire (553x800).jpg,1,H.M. Wilshire (surname only),1.0,strong,30,identified\1978.M.d.25 (49) H.M. Wilshire (553x800).jpg,same photo already identified
+1366,unidentified,unidentified\Albion Moody Portraits 2\1978.M.d.55 (42) Mabel Gooch (800x558).jpg,1,Mabel Gooch,1.0,strong,36,identified\1978.M.d.55 (42) Mabel Gooch (800x558).jpg,same photo already identified
+1560,unidentified,unidentified\Albion Moody Portraits 2\1978.M.j.277 (363) (548x800).jpg,1,Fred Clark,0.9665,strong,216,identified\1978.M.j.318 (1692) Fred Clark (668x800).jpg,same photo already identified
+1564,unidentified,unidentified\Albion Moody Portraits 2\1978.M.j.282 (76) (607x800).jpg,1,Moody (surname only),0.919,strong,80,identified\1978.M.f.84 (73) Moody (567x800).jpg,new strong match
+2838,unidentified,unidentified\Albion Moody Portraits\1978.M.i.168 (208) (30) (592x800).jpg,1,Lillian Moody,0.9245,strong,187,identified\1978.M.i.587 (29) Lillian Moody (605x800).jpg,new strong match
+3274,unidentified,unidentified\Albion Moody Portraits\1978.m.i.289  (86) (563x800).jpg,1,Sadie Clark,0.8919,strong,145,identified\1978.M.i.452 (889) Sadie Clark (564x800).jpg,new strong match
+4172,family_albums,family_albums\Lord Thompson Hacket Warren\Franklin Thompson.jpg,1,Franklin Thompson,0.91,strong,367,identified\Captain Franklin Thompson.jpeg,new strong match
+,unidentified,unidentified\KFL3.27 Family Group with Albion Moody.jpg,,Moody,,,,,name in file name

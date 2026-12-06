@@ -1,0 +1,43 @@
+{
+  "Original": {
+    "auc": 0.8892,
+    "top_1": 0.7679,
+    "top_5": 0.8571,
+    "top_1_faded": 0.7105,
+    "faded_probes": 38,
+    "probes": 112
+  },
+  "Histogram eq.": {
+    "auc": 0.8891,
+    "top_1": 0.7679,
+    "top_5": 0.8571,
+    "top_1_faded": 0.7105,
+    "faded_probes": 38,
+    "probes": 112
+  },
+  "CLAHE": {
+    "auc": 0.89,
+    "top_1": 0.7768,
+    "top_5": 0.8571,
+    "top_1_faded": 0.6842,
+    "faded_probes": 38,
+    "probes": 112
+  },
+  "Denoise": {
+    "auc": 0.9044,
+    "top_1": 0.7768,
+    "top_5": 0.8661,
+    "top_1_faded": 0.6842,
+    "faded_probes": 38,
+    "probes": 112
+  },
+  "Denoise + CLAHE": {
+    "auc": 0.9016,
+    "top_1": 0.7857,
+    "top_5": 0.8571,
+    "top_1_faded": 0.6842,
+    "faded_probes": 38,
+    "probes": 112
+  },
+  "best": "Denoise + CLAHE"
+}
