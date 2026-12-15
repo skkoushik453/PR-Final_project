@@ -1,0 +1,387 @@
+\documentclass[12pt,twocolumn]{article}
+\usepackage[margin=0.75in,columnsep=0.3in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext,newtxmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage{tikz}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\usetikzlibrary{positioning,arrows.meta}
+\graphicspath{{figures/}}
+\sloppy
+
+\begin{document}
+
+\twocolumn[{
+\begin{center}
+{\LARGE\bfseries Who Is in the Photo? Face Matching for Unidentified Historical Portraits at the Brick Store Museum\par}
+\vspace{12pt}
+{\large Sri Krishna Koushik Komanduru, Santhosh Aloori, Narmada Reddy Ailuri\par}
+\vspace{4pt}
+CS5330: Pattern Recognition and Computer Vision\\
+Northeastern University, Fall 2026\\
+\vspace{4pt}
+Code: \url{https://github.com/skkoushik453/PR-Final_project}
+\end{center}
+\vspace{6pt}
+\begin{quote}
+\textbf{\textit{Abstract}---}The Brick Store Museum in Kennebunk, Maine holds more than a thousand studio portraits, mostly glass plate negatives taken by photographer Albion Moody between 1894 and 1906, in which the sitters have no recorded names. The museum also has a smaller set of photographs whose subjects are known. Working with the museum, we built and evaluated a face matching system that helps a curator answer one question: is this the same person? Our pipeline detects every face with SCRFD, aligns it, embeds it with a pretrained ArcFace model, and compares it to the identified collection by cosine similarity. It returns a ranked list of likely names for each unknown face and groups unknown faces that appear to show the same person. On identified people with two or more photographs, the correct person is ranked first 76.8\% of the time and within the top five 85.7\% of the time, compared with 0.6\% for random guessing (AUC 0.89). Using thresholds calibrated so that only 1\% of searches produce a strong match by chance, the system proposes 8 strong and 78 possible names among 3,507 unknown faces and forms 330 groups of the same person. We also measure where matching fails: faces in group photographs are missed four times as often as faces in single portraits, small faces 2.7 times as often, and similarity drops steadily as the age gap between photographs grows. Classical restoration filters gave only a small gain. We deliver the system as an offline curator tool in which every confirmed match grows the identified gallery, together with code and instructions that reproduce every number in this report.
+
+\smallskip
+\textbf{Keywords:} face recognition, face verification, ArcFace, open-set identification, historical photographs, cultural heritage, clustering
+\end{quote}
+\vspace{10pt}
+}]
+
+
+\section{Introduction}
+Museums and historical societies hold large numbers of photographs in which the people are unknown. A portrait without a name loses most of its value to researchers and to the families who might recognize an ancestor. Naming these sitters is slow manual work: a curator compares faces by eye, one photograph at a time, against every photograph that is already identified.
+
+For our final project we partnered with the Brick Store Museum in Kennebunk, Maine. The museum shared three folders of digitized photographs: 324 identified photographs whose file names contain the sitters' names, 1,354 unidentified photographs (mostly portraits by Albion Moody, a local photographer active around the turn of the twentieth century), and 534 photographs from seven family albums named after local families. Comparing every unknown portrait to every identified one by eye would mean roughly 439,000 comparisons.
+
+Our instructor relayed the museum's guidance: the project is exploratory, its goal is to try people matching (is this the same person?), pretrained models may be used, the photographs carry no additional metadata, and either a ranked list of possible matches for each unidentified photograph or groups of photographs that seem to show the same person would help the curator. We built both, because they help with different parts of the curator's work: the ranked list proposes names, and the groups show which unknown portraits belong together even when no name is available.
+
+Our contributions are:
+\begin{itemize}
+\item a full pipeline that detects, aligns and embeds all 4,254 faces in the 2,212 photographs and turns noisy file names into person labels;
+\item a leave-one-out evaluation on the museum's own identified photographs, with open-set thresholds that let the system say ``no match'' instead of always guessing;
+\item an error analysis of group photographs, face size, age gap, a gender filter, photo restoration and an independent check against the family albums;
+\item an offline curator application with a review queue, two-photo comparison and group photo labelling, in which confirmed matches feed back into the gallery;
+\item code and step-by-step instructions with which the museum can reproduce every result (Section~\ref{sec:repro}).
+\end{itemize}
+
+\section{Background}
+\label{sec:background}
+\subsection{Face detection and alignment}
+Modern face recognition first finds each face and aligns it to a canonical pose. We use SCRFD \cite{scrfd}, a single-stage detector that predicts a bounding box and five landmarks (eyes, nose tip and mouth corners) for each face. The landmarks are used to warp the face to a fixed $112\times112$ crop with a similarity transform, so that the eyes and mouth always fall in the same place.
+
+\subsection{Face embeddings}
+Deep face recognition maps an aligned face to a fixed-length vector, or embedding, such that photographs of the same person lie close together \cite{deepface,facenet}. ArcFace \cite{arcface} trains this mapping with an additive angular margin loss, which pushes different identities apart on a hypersphere. We use the ArcFace ResNet-50 model from the InsightFace \texttt{buffalo\_l} package \cite{insightface}, which outputs a 512-dimensional embedding. After $L_2$ normalization, the similarity of two faces $a$ and $b$ is the cosine similarity
+\begin{equation}
+s(a,b) = \frac{\mathbf{e}_a \cdot \mathbf{e}_b}{\lVert \mathbf{e}_a \rVert \, \lVert \mathbf{e}_b \rVert} \in [-1, 1].
+\end{equation}
+
+\subsection{Verification versus open-set search}
+Two related tasks use these scores. In \emph{verification} we ask whether one pair of faces shows the same person and compare $s$ to a threshold. In \emph{open-set identification} we search a gallery of named people for an unknown face that may not be in the gallery at all \cite{frvt}. Because a search takes the best score over many wrong people, a chance high score is far more likely than for a single pair, so searching needs a stricter threshold. This distinction turned out to matter for how we present results to the curator.
+
+\subsection{Why retrieval rather than classification}
+Only about 159 people in the identified set have a usable name, and most of them appear in a single photograph. That is far too little data to train or fine-tune a classifier. We therefore treat the problem as retrieval with a fixed pretrained embedding, which needs no training data and lets new people be added at any time. Earlier work on historical portraits reached the same design: Photo Sleuth \cite{photosleuth} pairs face recognition with human experts to identify American Civil War portraits, and found that the human confirmation step is essential.
+
+\section{Methods and Analysis}
+\subsection{The data}
+Table~\ref{tab:data} summarizes the collection. The photographs are JPEG scans of glass plate negatives, prints and album pages. Most are greyscale or sepia, many are faded, scratched or unevenly exposed, and sizes range from small thumbnails to several thousand pixels on a side. The only information that comes with a photograph is its file name and the folder it is in.
+
+\begin{table}[t]
+\caption{The Brick Store Museum collection.}
+\label{tab:data}
+\centering
+\small
+\begin{tabular}{lr}
+\toprule
+Item & Count \\
+\midrule
+Identified photographs & 324 \\
+Unidentified photographs & 1,354 \\
+Family album photographs (7 families) & 534 \\
+Faces detected (all photographs) & 4,254 \\
+Photographs with no face found & 65 \\
+Photographs with more than one face & 659 \\
+Named faces used for evaluation & 231 \\
+People among them & 159 \\
+People in the search gallery (incl.\ surnames) & 188 \\
+Unknown faces searched (side $\geq$ 40 px) & 3,507 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Demographics}
+The photographs carry no age, gender or other personal data, so we report the estimates of InsightFace's age and gender model for every detected face (Table~\ref{tab:demo}). By these estimates, about three quarters of the faces are men, the median age is 41 and nearly all sitters are adults; the identified photographs contain slightly more men and older sitters than the other two folders. These numbers must be read with care: Section~\ref{sec:fails} shows that the gender estimate is unreliable on these photographs (same-person pairs disagree on predicted gender in many cases), and age is hard to estimate from faded, retouched portraits. We did not estimate race or ethnicity: no reliable model exists for this, the museum did not ask for it, and inferring it would not help with matching.
+
+\begin{table*}[t]
+\caption{Estimated demographics of the 4,254 detected faces (InsightFace predictions, not recorded data).}
+\label{tab:demo}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+& Identified & Unidentified & Family albums & All \\
+\midrule
+Faces & 466 & 2,873 & 915 & 4,254 \\
+Predicted male & 81\% & 77\% & 68\% & 76\% \\
+Predicted female & 19\% & 23\% & 32\% & 24\% \\
+Median predicted age & 45 & 41 & 40 & 41 \\
+Age under 18 & 0.6\% & 0.3\% & 0.4\% & 0.4\% \\
+Age 18--29 & 16.5\% & 18.8\% & 18.9\% & 18.6\% \\
+Age 30--44 & 32.0\% & 39.1\% & 41.3\% & 38.8\% \\
+Age 45--59 & 23.0\% & 25.3\% & 24.3\% & 24.8\% \\
+Age 60 and over & 27.9\% & 16.4\% & 15.1\% & 17.4\% \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Formatting the data}
+We kept the museum's three folders as they are (\texttt{data/identified}, \texttt{data/unidentified} and \texttt{data/family\_albums}) and did not edit, crop or convert any photograph by hand. Every photograph becomes one row of \texttt{images.csv} and every detected face one row of \texttt{faces.csv}, with its folder, file path, bounding box, face size, detector confidence, predicted age and gender, and the cleaned name. The aligned $112\times112$ crop of each face is saved as an image, and its 512-d embedding is stored as row $i$ of \texttt{embeddings.npy}, so later steps work on a single face table and an embedding matrix and never need to re-run the models.
+
+\subsection{Cleaning the data}
+\textbf{Names.} The file names of identified photographs mix catalogue numbers, image sizes and names (for example, \texttt{1978.M.i.587 (29) Lillian Moody (605x800).jpg}). We strip catalogue codes and size suffixes, move ``Surname, First'' into natural order, drop titles such as \emph{Mrs.} and \emph{Capt.}, and expand abbreviations such as \emph{Wm.} Names containing ``and'', ``\&'' or words like \emph{family} are marked as group labels, and single words are marked as surname-only. Spelling variants of the same name are merged when their string similarity is at least 0.9.
+
+\textbf{Labels.} Because the photographs carry no face-level labels, we assign a file's name to the largest face in that photograph, assuming it is the main sitter. Only person-level names are used for evaluation; group and surname-only labels are kept in the search gallery as weaker labels.
+
+\textbf{Faces.} Faces narrower than 20 pixels are discarded, and 65 photographs in which no face is found even after a second, more sensitive pass are reported rather than dropped silently. Unknown faces under 40 pixels are not searched, because their scores were not reliable. Four identified pairs scored above 0.95 and turned out to be the same photograph scanned twice; these duplicates are removed from the evaluation, because they would make accuracy look higher than it is.
+
+\subsection{Algorithms}
+Fig.~\ref{fig:pipeline} shows the pipeline. Each image is read with OpenCV \cite{opencv} and passed to SCRFD at an input size of 640 with a detection threshold of 0.5. If no face is found, we retry at an input size of 1,280 with a threshold of 0.35, which recovers small faces in large group photographs. Each face is aligned to $112\times112$ from its landmarks and embedded with ArcFace. All models run on a laptop CPU through ONNX Runtime, so no photograph leaves the museum's computer. Extracting all faces takes one to two hours, and the script saves a checkpoint every 25 images so that it can resume after an interruption.
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[node distance=0.35cm, every node/.style={font=\small},
+  box/.style={draw, rounded corners=2pt, align=center, minimum width=3.6cm, minimum height=0.7cm},
+  arr/.style={-{Stealth[length=1.8mm]}}]
+\node[box] (img) {Photograph (portrait or group)};
+\node[box, below=of img] (det) {SCRFD: detect faces + 5 landmarks};
+\node[box, below=of det] (ali) {Align to $112\times112$};
+\node[box, below=of ali] (emb) {ArcFace: 512-d embedding};
+\node[box, below left=0.5cm and -1.4cm of emb] (rank) {Rank named people\\(cosine similarity)};
+\node[box, below right=0.5cm and -1.4cm of emb] (clu) {Cluster unknown\\faces};
+\node[box, below=1.9cm of emb] (cur) {Curator confirms or rejects};
+\draw[arr] (img) -- (det); \draw[arr] (det) -- (ali); \draw[arr] (ali) -- (emb);
+\draw[arr] (emb) -- (rank); \draw[arr] (emb) -- (clu);
+\draw[arr] (rank) -- (cur); \draw[arr] (clu) -- (cur);
+\draw[arr, dashed] (cur.east) -- ++(3.2,0) |- node[pos=0.25, right, align=left] {confirmed\\faces join\\gallery} (emb.east);
+\end{tikzpicture}}
+\caption{Pipeline. Every face is embedded once; ranking and clustering only compare embeddings, and confirmed matches grow the gallery.}
+\label{fig:pipeline}
+\end{figure}
+
+\textbf{Evaluation.} We evaluate on the museum's own identified photographs. The evaluation set contains the largest face of each identified photograph with a person-level name: 231 faces of 159 people, giving 152 same-person pairs and 26,409 different-person pairs. For \emph{verification}, we compute the ROC curve over all pairs, its area (AUC), the equal error rate, and the true match rate at false match rates of 1\% and 5\%. For \emph{retrieval}, we use leave-one-out: each face whose person has at least two photographs (112 probes) is searched against all other named faces, people are ranked by their best-scoring photograph, and we record whether the correct person is ranked first, in the top five or in the top ten (the cumulative match characteristic). The random baseline for top-$k$ is $k/(N-1)$ with $N=159$ people. We repeat everything on the subset of photographs that contain a single face (211 faces, 147 people) to separate portraits from group photographs.
+
+\textbf{Open-set thresholds.} A per-pair threshold is too loose for search: with 188 people in the gallery, an unknown face almost always has some wrong person above it. For each probe we therefore record the best similarity to any \emph{wrong} person, and set the search thresholds at the 99th and 95th percentiles of these values. A top candidate at or above the first threshold is labelled \emph{strong} (a chance match in 1\% of searches), and one at or above the second is labelled \emph{possible} (5\%). Anything lower is reported as ``no match found''.
+
+\textbf{Matching and clustering.} For each of the 3,507 unknown faces from the unidentified photographs and family albums, we rank the 188 gallery labels and keep the top five with their similarity and level. To group unknown faces, we run agglomerative clustering with average linkage on the cosine distance $1-s$ \cite{sklearn}, stop merging at a distance of $1 - 0.88$ (the strong search threshold), and keep clusters with at least two faces.
+
+\textbf{Error analysis.} On the 152 same-person pairs we use the 1\% false match rate threshold and compare miss rates when either photograph is a group photograph, when the smaller face is below the median size, and when the predicted genders disagree. We bin pairs by the difference of their predicted ages, and test a filter that only searches people of the same predicted gender. As an independent check, for each family album face we test whether the surname of its top candidate matches the album's family name, and compare with the rate expected by chance.
+
+\textbf{Restoration.} We apply classical restoration to every aligned face before embedding it: global histogram equalization, CLAHE \cite{clahe}, non-local means denoising \cite{nlmeans}, and denoising followed by CLAHE. We then repeat the retrieval evaluation and report results for all faces and for the most faded third, measured by the grey-level standard deviation of the crop.
+
+\textbf{Curator application.} We built a Streamlit application with six pages. The \emph{review queue} shows the strongest unreviewed suggestion first, with both faces and both full photographs, and buttons to confirm, reject or skip. \emph{Compare two photos} answers the verification question for any two faces using the per-pair thresholds. \emph{Browse} and \emph{Upload} detect every face in a photograph, label each one with its best match on the image, and list all faces in a table. \emph{Discoveries} lists unidentified photographs that match identified ones and the largest same-person groups, and \emph{Results} shows the evaluation. Decisions are saved to a file, and every confirmed face is added to the gallery for later searches, so the system improves as the curator uses it.
+
+\subsection{Reproducing our results}
+\label{sec:repro}
+All code is in the repository listed under the title. No step involves training or random sampling, so the same photographs give the same numbers on any computer. To reproduce the results:
+{\raggedright
+\begin{enumerate}
+\item Install Python 3.11 and run \texttt{pip install -r requirements.txt}. The exact package versions are pinned (InsightFace 2.1, ONNX Runtime 1.32, NumPy 2.4.6, pandas 3.1.1, scikit-learn 1.9.1, matplotlib 3.11.2, Streamlit 1.67). The pretrained \texttt{buffalo\_l} models (about 280\,MB) download automatically on the first run.
+\item Copy the museum's three folders into a folder named \texttt{data} next to \texttt{src}, as \texttt{identified}, \texttt{unidentified} and \texttt{family\_albums}. The photographs are not in the repository, because they belong to the museum.
+\item From the \texttt{src} folder, run \texttt{python run\_all.py}. It extracts all faces (one to two hours on a laptop CPU, resumable) and then runs \texttt{evaluate.py}, \texttt{match.py}, \texttt{analysis.py} and \texttt{restore.py} in order.
+\item Compare the output with this report: \texttt{output/results.json} holds Table~\ref{tab:main}, \texttt{analysis.json} Table~\ref{tab:findings}, \texttt{restoration.json} Table~\ref{tab:restore}, \texttt{candidates.csv} the ranked list for every unknown face, \texttt{clusters.csv} the same-person groups, and \texttt{output/figures} every chart in this report.
+\item Run \texttt{streamlit run app.py} to open the curator application in a web browser. It runs entirely on the local computer.
+\end{enumerate}
+\par}
+Table~\ref{tab:scripts} lists what each script does.
+
+\begin{table*}[t]
+\caption{Scripts in the repository (folder \texttt{src}).}
+\label{tab:scripts}
+\centering
+\begin{tabular}{lp{12cm}}
+\toprule
+Script & What it does \\
+\midrule
+\texttt{common.py} & Paths, image reading, model loading and name cleaning \\
+\texttt{extract\_faces.py} & Detects, aligns and embeds every face; saves crops, ages and genders \\
+\texttt{evaluate.py} & ROC, AUC, thresholds and top-$k$ accuracy on identified people \\
+\texttt{match.py} & Top-5 candidates for every unknown face, clusters, already-identified photos \\
+\texttt{analysis.py} & Group photos, face size, age gap, gender filter, family album check \\
+\texttt{restore.py} & Restoration experiment \\
+\texttt{run\_all.py} & Runs the steps above in order \\
+\texttt{app.py} & Curator application \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Results}
+\subsection{Verification and retrieval}
+Table~\ref{tab:main} and Fig.~\ref{fig:eval} summarize the evaluation. The left panel of Fig.~\ref{fig:eval} shows that the ROC curve rises steeply: about three quarters of true pairs are accepted while almost no false pairs are. The middle panel shows that same-person and different-person similarities are well separated: most different-person pairs fall between $-0.1$ and $0.25$, while most same-person pairs fall between 0.5 and 0.9. The AUC is 0.890 over all photographs and 0.922 on single portraits. At a 1\% false match rate the system accepts 73.7\% of true pairs (83.1\% for single portraits).
+
+In leave-one-out search, the correct person is ranked first for 76.8\% of probes and appears in the top five for 85.7\%, compared with 0.6\% and 3.2\% for random guessing. The right panel of Fig.~\ref{fig:eval} shows that the curve flattens after rank five: when the correct person is not among the first few candidates, it is usually because the two photographs are hard to match at all rather than because it sits just outside the list.
+
+\begin{table}[t]
+\caption{Verification and retrieval on identified people.}
+\label{tab:main}
+\centering
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrr}
+\toprule
+Metric & All photos & Single portraits \\
+\midrule
+Faces / people & 231 / 159 & 211 / 147 \\
+Search probes & 112 & 102 \\
+AUC & 0.890 & 0.922 \\
+Equal error rate & 17.1\% & 14.2\% \\
+True match rate at 1\% FMR & 73.7\% & 83.1\% \\
+True match rate at 5\% FMR & 79.6\% & 85.5\% \\
+Top-1 accuracy & 76.8\% & 79.4\% \\
+Top-5 accuracy & 85.7\% & 86.3\% \\
+Top-10 accuracy & 86.6\% & 87.3\% \\
+Random top-1 & 0.6\% & 0.7\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{evaluation.png}
+\caption{Left: ROC curves for all photographs and single portraits. Middle: similarity distributions for same-person and different-person pairs, with the threshold at a 1\% false match rate. Right: cumulative match characteristic, i.e.\ the chance that the correct person is within the top $k$ candidates, against random guessing.}
+\label{fig:eval}
+\end{figure*}
+
+\subsection{Thresholds}
+The per-pair thresholds are 0.26 at a 1\% false match rate and 0.18 at 5\%. The search thresholds are much higher: 0.88 for a strong match and 0.70 for a possible match. The gap is the multiple-comparison effect described in Section~\ref{sec:background}: the best of 188 wrong people often scores far above a typical wrong pair. Our first version labelled matches with the per-pair threshold and flagged 1,834 unknown faces as strong matches, which was clearly not credible. With search thresholds the number fell to 8. The application uses the per-pair thresholds only when the curator compares two chosen faces.
+
+\subsection{Suggestions for unknown faces}
+Of the 3,507 unknown faces, 8 have a strong top candidate and 78 a possible one, so about 2.5\% receive a likely name. The rest are reported as no match, which is the expected outcome when most sitters never appear in the identified set. Clustering produced 330 groups covering 719 faces (293 pairs, 25 triples, 7 groups of four and 5 groups of six).
+
+Four strong matches are photographs in the unidentified folders that already exist, or exist as a second scan, in the identified folder (two of H.\,M.\ Wilshire, one of Mabel Gooch and one of Fred Clark, with similarity 0.97 to 1.00). This is a filing issue the museum can fix immediately. The other four strong matches are new leads, including an unidentified portrait that scores 0.92 against Lillian Moody and a family album face that scores 0.91 against Captain Franklin Thompson (Fig.~\ref{fig:matches}). In a group photograph whose file name says only ``Family Group with Albion Moody'', the system, which never reads file names, labelled one of the eight faces as Albion Moody (0.76, possible) and two others as members of the Moody family (Fig.~\ref{fig:group}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{matches.png}
+\caption{Strong matches between unidentified faces (left of each pair) and identified people (right). The Fred Clark pair is a second scan of a portrait already in the identified folder; the other three are new leads for the curator.}
+\label{fig:matches}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{group.png}
+\caption{Every face in an unidentified group photograph, labelled by the application. Face 8 is matched to Albion Moody and faces 1 and 6 to the Moody family; unlabelled numbers had no possible match.}
+\label{fig:group}
+\end{figure}
+
+\subsection{Where matching fails}
+\label{sec:fails}
+At the 1\% false match rate threshold, 40 of the 152 same-person pairs are missed. Table~\ref{tab:findings} and Fig.~\ref{fig:analysis} compare conditions. Pairs involving a group photograph are missed 67.9\% of the time against 16.9\% otherwise, and pairs whose smaller face is below the median size are missed 40.0\% of the time against 14.6\%. In the right panel of Fig.~\ref{fig:analysis}, most missed pairs (red) have a smaller face under 100 pixels. Faces in group photographs are small, often turned and sometimes blurred, so these two effects largely overlap. The left panel shows that similarity also falls with the predicted age gap, from a mean of 0.61 for gaps under five years to 0.41 for gaps of twenty years or more.
+
+Restricting the search to people of the same predicted gender lowered top-1 accuracy from 76.8\% to 64.3\%. Same-person pairs whose predicted genders disagreed were missed 41.7\% of the time, which shows that the gender estimate is unreliable on these photographs. We therefore do not use it.
+
+The family albums provide an independent check. When the top candidate of an album face is a possible match, its surname matches the album's family name in 4 of 6 cases (67\%), against 3.2\% for weak candidates and 1.2\% expected by chance. The sample is small, but it suggests that high scores carry real information.
+
+\begin{table*}[t]
+\caption{Summary of analyses: how the conditions differ.}
+\label{tab:findings}
+\centering
+\small
+\begin{tabular}{>{\raggedright\arraybackslash}p{4cm}>{\raggedright\arraybackslash}p{3.4cm}ll>{\raggedright\arraybackslash}p{5cm}}
+\toprule
+Comparison & Measure & Result & Difference & Interpretation \\
+\midrule
+System vs random guess & Top-1 accuracy & 76.8\% vs 0.6\% & +76 pts & Faces carry a strong identity signal \\
+All photos vs single portraits & Top-1 accuracy & 76.8\% vs 79.4\% & +2.6 pts & Clean studio portraits match best \\
+Group photo vs single portrait & Pairs missed & 67.9\% vs 16.9\% & $4\times$ & Group faces are small and turned \\
+Small vs large face & Pairs missed & 40.0\% vs 14.6\% & $2.7\times$ & Resolution is the main limit \\
+Age gap 0--4 vs 20+ years & Mean similarity & 0.61 vs 0.41 & $-0.20$ & Aging lowers scores steadily \\
+Without vs with gender filter & Top-1 accuracy & 76.8\% vs 64.3\% & $-12.5$ pts & Predicted gender is unreliable \\
+Original vs denoise + CLAHE & Top-1 accuracy & 76.8\% vs 78.6\% & +1.8 pts & Restoration helps only slightly \\
+Album match vs chance & Shares album surname & 67\% vs 1.2\% & $\approx 55\times$ & Scores agree with family records \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{analysis.png}
+\caption{Left: mean similarity of same-person pairs by predicted age gap. Right: similarity against the size of the smaller face; red points are missed pairs and the dashed line is the 1\% false match rate threshold.}
+\label{fig:analysis}
+\end{figure*}
+
+Fig.~\ref{fig:failures} shows the hardest same-person pairs. Some are genuinely difficult (profile views, heavy fading, painted or retouched portraits), but in several of them the two faces appear to belong to different people, for example a man and a woman under the same name. These are most likely label errors from our assumption that the largest face in a photograph is the person named in the file, for instance when a couple is photographed together. Our measured accuracy is therefore, if anything, a slight underestimate.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{failures.png}
+\caption{The twelve hardest same-person pairs (lowest similarity). Several pairs appear to show two different people under one name, which points to label noise from file names rather than matching errors.}
+\label{fig:failures}
+\end{figure*}
+
+\subsection{Restoration}
+Table~\ref{tab:restore} reports the restoration experiment. Histogram equalization changed nothing. Denoising raised the AUC from 0.889 to 0.904, and denoising followed by CLAHE gave the best top-1 accuracy, 78.6\% against 76.8\%. This is only two more correct searches out of 112, and the most faded third of faces did not improve (71.1\% to 68.4\%). ArcFace already normalizes its input and is robust to global contrast changes, and denoising removes some fine detail. Restoration is therefore a small gain rather than a fix.
+
+\begin{table}[t]
+\caption{Restoring faces before matching. ``Top-1 faded'' is the most faded third of faces.}
+\label{tab:restore}
+\centering
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrr}
+\toprule
+Filter & AUC & Top-1 & Top-1 faded \\
+\midrule
+Original & 0.889 & 76.8\% & 71.1\% \\
+Histogram eq. & 0.889 & 76.8\% & 71.1\% \\
+CLAHE & 0.890 & 77.7\% & 68.4\% \\
+Denoise & 0.904 & 77.7\% & 68.4\% \\
+Denoise + CLAHE & 0.902 & 78.6\% & 68.4\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Curator application}
+Fig.~\ref{fig:app} shows the review queue. The 82 strong and possible suggestions that are not already-identified duplicates are ordered by similarity, and each decision takes one click. In our tests the pages respond in about a second once the application has started, and everything runs without an internet connection.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{review_queue.png}
+\caption{The review queue in the curator application: the unidentified face, the suggested identified person, their similarity and confidence level, and the two full photographs.}
+\label{fig:app}
+\end{figure}
+
+\section{Discussion}
+\subsection{What the results mean}
+The results answer the museum's question in two ways. For a single pair of faces, verification is reliable: an AUC of 0.89 on photographs that are more than a century old, taken with no model training at all, shows how well modern embeddings transfer to historical material. For the curator's real task, searching for an unknown face among all named people, the system turns 1,354 blind searches into 86 ranked leads and 330 same-person groups, and says honestly when it has nothing to suggest.
+
+Calibration mattered as much as the model. With a per-pair threshold, the system would have reported over a thousand strong matches, most of them wrong, and a curator would quickly stop trusting it. Calibrating on the best wrong-person score makes ``strong'' mean what it says. The same reasoning explains why the comparison page and the search page use different thresholds.
+
+Some results were negative but useful. Predicted gender, which sounds like an obvious filter, hurt accuracy, and restoration filters from classical image processing barely helped. Both suggest that the remaining errors come from resolution, pose, aging and label noise rather than from contrast or from people of the wrong gender being suggested.
+
+\subsection{How the results can be used}
+The museum can use the results in four ways. First, the four unidentified photographs that duplicate identified ones can be relabelled at once. Second, the curator can work through the review queue, strongest suggestions first; each confirmation names a photograph and adds a new face to the gallery, so later searches improve. Third, the same-person groups let one identification name several photographs: if one face in a group is identified, the others are likely the same sitter. Fourth, the comparison page answers specific questions, for example whether a donated photograph shows someone already in the collection. In every case the system ranks and the curator decides; a ``strong'' label means a match that occurs by chance in only 1\% of searches, not a confirmed identity.
+
+\subsection{Limitations}
+\textbf{Issues we ran into.} The gallery is small: only 188 people can be named, so most unknown sitters cannot be identified by any method, and the low suggestion rate reflects the data, not the model. Our labels come from file names and the largest-face assumption, which introduces noise into both the gallery and the evaluation. The evaluation set is small (112 probes), so differences of one or two percentage points, such as the restoration gain, are within noise. Face extraction on a laptop CPU is slow (one to two hours), and very small faces in group photographs could not be matched reliably.
+
+\textbf{Data we would like to have.} None of our suggestions has yet been confirmed by the museum, so we cannot report precision on the unknown photographs; curator-confirmed answers for a sample of suggestions would provide it. Face-level labels (which face in a group photograph is which named person) would remove the largest source of label noise. The dates of the photographs and the birth years of the sitters would replace predicted ages with true ones and allow age-aware thresholds. More identified photographs, from donations, other archives or local families, would directly raise the number of unknown faces that can be named. Higher-resolution scans of group photographs would help with the small faces that cause most misses.
+
+\section{Future Work}
+Our suggestions for the museum are:
+\begin{itemize}
+\item Review the eight strong and the strongest possible leads in the review queue; this gives the first measured precision on unknown photographs.
+\item Relabel the four duplicated photographs found in the unidentified folders.
+\item Record, for the 36 identified group photographs that name several people, which face is which person, or let the system match those faces against single portraits to propose it.
+\item Add named photographs from donations or other archives to the identified folder; the system uses them without retraining.
+\item Make thresholds depend on the estimated age gap, since same-person similarity drops by about 0.2 over twenty years.
+\item For wider use by staff, rebuild the application as a web interface with a separate backend.
+\end{itemize}
+
+\section{Conclusion}
+We built and evaluated a face matching system for unidentified historical portraits at the Brick Store Museum. Using pretrained SCRFD and ArcFace models without any training, it ranks the correct person first for 76.8\% of identified test faces, provides calibrated strong and possible labels, proposes 86 leads and 330 same-person groups for the unknown collection, and already found misfiled photographs and new candidate identities. Our analysis shows that small faces in group photographs and large age gaps are the main sources of error, while a gender filter and photo restoration do not help. The system keeps the curator in charge, improves with every confirmed match, and can be reproduced from the repository with a single command.
+
+\section*{Acknowledgments}
+We thank Professor Ryan Bockmon for his guidance throughout the course and for relaying our questions to the museum, and the Brick Store Museum for sharing its collection and permitting its use in this work.
+
+\begin{thebibliography}{00}
+\bibitem{arcface} J. Deng, J. Guo, N. Xue, and S. Zafeiriou, ``ArcFace: Additive angular margin loss for deep face recognition,'' in \textit{Proc. IEEE/CVF Conf. Computer Vision and Pattern Recognition (CVPR)}, 2019, pp. 4690--4699.
+\bibitem{scrfd} J. Guo, J. Deng, A. Lattas, and S. Zafeiriou, ``Sample and computation redistribution for efficient face detection,'' in \textit{Proc. Int. Conf. Learning Representations (ICLR)}, 2022.
+\bibitem{insightface} J. Deng, J. Guo, \textit{et al.}, ``InsightFace: 2D and 3D face analysis project.'' [Online]. Available: \url{https://github.com/deepinsight/insightface}
+\bibitem{deepface} Y. Taigman, M. Yang, M. Ranzato, and L. Wolf, ``DeepFace: Closing the gap to human-level performance in face verification,'' in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2014, pp. 1701--1708.
+\bibitem{facenet} F. Schroff, D. Kalenichenko, and J. Philbin, ``FaceNet: A unified embedding for face recognition and clustering,'' in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2015, pp. 815--823.
+\bibitem{frvt} P. Grother, M. Ngan, and K. Hanaoka, ``Face Recognition Vendor Test (FRVT) Part 2: Identification,'' National Institute of Standards and Technology, NISTIR 8271, 2019.
+\bibitem{photosleuth} V. Mohanty, D. Thames, S. Mehta, and K. Luther, ``Photo Sleuth: Combining human expertise and face recognition to identify historical portraits,'' in \textit{Proc. 24th Int. Conf. Intelligent User Interfaces (IUI)}, 2019, pp. 547--557.
+\bibitem{opencv} G. Bradski, ``The OpenCV library,'' \textit{Dr. Dobb's Journal of Software Tools}, 2000.
+\bibitem{sklearn} F. Pedregosa \textit{et al.}, ``Scikit-learn: Machine learning in Python,'' \textit{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\bibitem{clahe} K. Zuiderveld, ``Contrast limited adaptive histogram equalization,'' in \textit{Graphics Gems IV}, P. S. Heckbert, Ed. Academic Press, 1994, pp. 474--485.
+\bibitem{nlmeans} A. Buades, B. Coll, and J.-M. Morel, ``A non-local algorithm for image denoising,'' in \textit{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2005, vol. 2, pp. 60--65.
+\end{thebibliography}
+
+\end{document}

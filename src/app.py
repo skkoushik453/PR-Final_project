@@ -101,8 +101,8 @@ def short(name):
 
 def draw(img, boxes, names=None):
     img = img.copy()
-    t = max(2, img.shape[1] // 400)
-    scale = t * 0.4
+    t = max(1, round(img.shape[1] / 400))
+    scale = max(0.3, img.shape[1] / 1000)
     placed = []
     order = sorted(range(len(boxes)), key=lambda i: -(names[i][1] if names else 0))
     for i in order:
